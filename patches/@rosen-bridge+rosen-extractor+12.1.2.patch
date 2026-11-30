@@ -1,0 +1,28 @@
+diff --git a/node_modules/@rosen-bridge/rosen-extractor/dist/getRosenData/handshake/handshakeRosenExtractor.js b/node_modules/@rosen-bridge/rosen-extractor/dist/getRosenData/handshake/handshakeRosenExtractor.js
+index cb528f1..5f7835a 100644
+--- a/node_modules/@rosen-bridge/rosen-extractor/dist/getRosenData/handshake/handshakeRosenExtractor.js
++++ b/node_modules/@rosen-bridge/rosen-extractor/dist/getRosenData/handshake/handshakeRosenExtractor.js
+@@ -31,6 +31,9 @@ export class HandshakeRosenExtractor extends AbstractRosenDataExtractor {
+             }
+             // Find lock output and position
+             const lockOutputIndex = outputs.findIndex((output) => output.address?.hash === this.lockAddressHash &&
++                (typeof output.address.version === 'bigint'
++                    ? Number(output.address.version)
++                    : output.address.version) === 0 &&
+                 hasNoneCovenant(output));
+             if (lockOutputIndex === -1) {
+                 this.logger.debug(baseError + `: Lock output not found`);
+diff --git a/node_modules/@rosen-bridge/rosen-extractor/dist/getRosenData/handshake/handshakeRpcRosenExtractor.js b/node_modules/@rosen-bridge/rosen-extractor/dist/getRosenData/handshake/handshakeRpcRosenExtractor.js
+index 5d76fbb..9b9d779 100644
+--- a/node_modules/@rosen-bridge/rosen-extractor/dist/getRosenData/handshake/handshakeRpcRosenExtractor.js
++++ b/node_modules/@rosen-bridge/rosen-extractor/dist/getRosenData/handshake/handshakeRpcRosenExtractor.js
+@@ -23,6 +23,9 @@ export class HandshakeRpcRosenExtractor extends AbstractRosenDataExtractor {
+             }
+             // Find lock output first (need to use original RPC output for value)
+             const lockOutputIndex = outputs.findIndex((output) => output.address?.hash === this.lockAddressHash &&
++                (typeof output.address.version === 'bigint'
++                    ? Number(output.address.version)
++                    : output.address.version) === 0 &&
+                 hasNoneCovenant(output));
+             if (lockOutputIndex === -1) {
+                 this.logger.debug(baseError + `: Lock output not found`);
