@@ -1,5 +1,11 @@
 # @rosen-bridge/watcher
 
+## 6.4.1
+
+### Patch Changes
+
+- Patch the `@rosen-bridge/rosen-extractor` to fix Handshake lock address detection
+
 ## 6.4.0
 
 ### Minor Changes
