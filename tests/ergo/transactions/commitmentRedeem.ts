@@ -343,9 +343,14 @@ describe('Commitment redeem transaction tests', () => {
      * - it should call the commitment tx twice
      */
     it('should chain commitment redeem transactions', async () => {
+      const commitment2 = Object.assign(new CommitmentEntity(), commitment, {
+        id: 10,
+        identifier:
+          '78335c8c2443b08f9d6875435ac469a118fb124a0a5b328fc233d27c07022ef0',
+      });
       chai.spy.on(watcherUtils, 'allTimeoutCommitments', () => [
         commitment,
-        commitment,
+        commitment2,
       ]);
       chai.spy.on(watcherUtils, 'allCommitedObservations', () => [
         { observation: observation, status: TxStatus.COMMITTED },
@@ -358,6 +363,37 @@ describe('Commitment redeem transaction tests', () => {
       await cr.job();
       expect(cr.redeemCommitmentTx).to.have.been.called.twice;
       expect(boxes.getUserPaymentBox).to.have.called.twice;
+    });
+
+    /**
+     * @target redeemCommitmentTx.job should deduplicate commitments with the
+     * same identifier returned by overlapping queries
+     * @dependencies
+     * - WatcherUtils
+     * - Boxes
+     * - Transaction
+     * @scenario
+     * - mock allTimeoutCommitments and allTriggeredInvalidCommitments to return
+     *   the same commitment identifier
+     * - run job
+     * @expected
+     * - redeemCommitmentTx should be called only once
+     */
+    it('should deduplicate commitments with identical identifier across queries', async () => {
+      chai.spy.on(watcherUtils, 'allTimeoutCommitments', () => [commitment]);
+      chai.spy.on(watcherUtils, 'allTriggeredInvalidCommitments', () => [
+        commitment,
+      ]);
+      chai.spy.on(watcherUtils, 'noObservationCommitments', () => []);
+      chai.spy.on(watcherUtils, 'allCommitedObservations', () => [
+        { observation: observation, status: TxStatus.COMMITTED },
+      ]);
+      chai.spy.on(boxes, 'getWIDBox', () => [WIDBox]);
+      chai.spy.on(boxes, 'getUserPaymentBox', () => [feeBox1]);
+      sinon.stub(Transaction, 'watcherWID').value(WID);
+      chai.spy.on(cr, 'redeemCommitmentTx');
+      await cr.job();
+      expect(cr.redeemCommitmentTx).to.have.been.called.once;
     });
   });
 });
