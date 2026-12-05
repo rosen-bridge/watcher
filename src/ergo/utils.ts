@@ -159,7 +159,12 @@ export class ErgoUtils {
     } else if (value < 0) {
       throw new NotEnoughFund();
     } else {
-      Object.entries(tokens).forEach(([token, value]) => {
+      [
+        ...(Transaction.watcherWID && widToken[Transaction.watcherWID]
+          ? Object.entries(widToken)
+          : []),
+        ...Object.entries(tokens),
+      ].forEach(([token, value]) => {
         if (value !== BigInt(0)) {
           throw new ChangeBoxCreationError(
             `Token [${token}] with value ${value} is present in the inputs but absent in the outputs.`

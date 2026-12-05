@@ -21,7 +21,12 @@ const permitRouter = Router();
 permitRouter.post(
   '',
   authenticateKey,
-  body('count').notEmpty().withMessage('key count is required!').isString(),
+  body('count')
+    .notEmpty()
+    .withMessage('key count is required!')
+    .isString()
+    .matches(/^[1-9]\d*$/)
+    .withMessage('key count must be a positive integer!'),
   async (req: Request, res: Response) => {
     try {
       const errors = validationResult(req);
@@ -46,8 +51,8 @@ permitRouter.post(
     } catch (e) {
       if (!(e instanceof ApiError)) {
         logger.warn(`An error occurred while locking RSN: ${e}`);
-        sendApiError(res, e);
       }
+      sendApiError(res, e);
     }
   }
 );
@@ -59,7 +64,12 @@ permitRouter.post(
 permitRouter.post(
   '/return',
   authenticateKey,
-  body('count').notEmpty().withMessage('key count is required!').isString(),
+  body('count')
+    .notEmpty()
+    .withMessage('key count is required!')
+    .isString()
+    .matches(/^[1-9]\d*$/)
+    .withMessage('key count must be a positive integer!'),
   async (req: Request, res: Response) => {
     try {
       const errors = validationResult(req);
@@ -84,8 +94,8 @@ permitRouter.post(
     } catch (e) {
       if (!(e instanceof ApiError)) {
         logger.warn(`An error occurred while returning permits: ${e}`);
-        sendApiError(res, e);
       }
+      sendApiError(res, e);
     }
   }
 );

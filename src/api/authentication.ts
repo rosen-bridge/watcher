@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
 import { blake2b } from 'blakejs';
 import { getConfig } from '../config/config';
@@ -23,25 +24,40 @@ const authenticateKey = (req: Request, res: Response, next: NextFunction) => {
 };
 
 /**
+ * compare two UTF-8 strings in constant time when lengths match
+ */
+const constantTimeEqual = (a: string, b: string): boolean => {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
+/**
  * check api_key according to old method (pure hash) and salted hash
  * @param api_key
  */
 const isValidApiKey = (api_key: string) => {
-  const isSaltedHash = getConfig().general.apiKeyHash.includes('$');
+  const configuredHash = getConfig().general.apiKeyHash;
+  if (!configuredHash) return false;
+  const isSaltedHash = configuredHash.includes('$');
   let isValidHash: boolean;
   if (isSaltedHash) {
-    const splitSaltedHash = getConfig().general.apiKeyHash.split('$');
+    const splitSaltedHash = configuredHash.split('$');
+    if (splitSaltedHash.length !== 3) return false;
     const saltedPass = Buffer.concat([
       base64ToArrayBuffer(splitSaltedHash[1]),
       Buffer.from(api_key),
     ]);
-    isValidHash =
-      uint8ArrayToBase64(blake2b(saltedPass, undefined, 32)) ===
-      splitSaltedHash[2];
+    isValidHash = constantTimeEqual(
+      uint8ArrayToBase64(blake2b(saltedPass, undefined, 32)),
+      splitSaltedHash[2]
+    );
   } else {
-    isValidHash =
-      uint8ArrayToHex(blake2b(api_key, undefined, 32)) ===
-      getConfig().general.apiKeyHash;
+    isValidHash = constantTimeEqual(
+      uint8ArrayToHex(blake2b(api_key, undefined, 32)),
+      configuredHash
+    );
   }
   return isValidHash;
 };
