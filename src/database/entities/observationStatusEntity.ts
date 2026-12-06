@@ -31,7 +31,7 @@ class ObservationStatusEntity {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @OneToOne('ObservationEntity', 'id')
+  @OneToOne('ObservationEntity', 'id', { onDelete: 'CASCADE' })
   @JoinColumn()
   observation: Relation<ObservationEntity>;
 

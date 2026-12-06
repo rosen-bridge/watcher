@@ -68,13 +68,11 @@ export class Queue {
   private verifyTx = async (tx: TxEntity) => {
     switch (tx.type) {
       case TxType.COMMITMENT:
-        return await this.databaseConnection.isObservationValid(
-          tx.observation!
-        );
+        if (!tx.observation) return false;
+        return await this.databaseConnection.isObservationValid(tx.observation);
       case TxType.TRIGGER:
-        return !(await this.databaseConnection.isMergeHappened(
-          tx.observation!
-        ));
+        if (!tx.observation) return false;
+        return !(await this.databaseConnection.isMergeHappened(tx.observation));
       case TxType.DETACH:
       case TxType.REDEEM:
       case TxType.PERMIT:

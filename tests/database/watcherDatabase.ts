@@ -771,4 +771,92 @@ describe('WatcherModel tests', () => {
       expect(data[0].txId).to.eql('mockedTxId2');
     });
   });
+
+  describe('observation foreign key reorg deletion', () => {
+    it('should cascade ObservationStatusEntity and nullify TxEntity.observation when an observation is deleted on reorg', async () => {
+      const memoryDb = await createMemoryDatabase();
+      try {
+        const watcherDb = new WatcherDataBase(memoryDb);
+        await memoryDb.query('PRAGMA foreign_keys = ON');
+
+        const statusFks = await memoryDb.query(
+          `PRAGMA foreign_key_list('observation_status_entity')`
+        );
+        expect(statusFks[0].on_delete).to.eql('CASCADE');
+        const txFks = await memoryDb.query(
+          `PRAGMA foreign_key_list('tx_entity')`
+        );
+        expect(txFks[0].on_delete).to.eql('SET NULL');
+
+        const obsRepo = memoryDb.getRepository(ObservationEntity);
+        const statusRepo = memoryDb.getRepository(ObservationStatusEntity);
+        const txRepo = memoryDb.getRepository(TxEntity);
+
+        const savedObs = await obsRepo.save({
+          fromChain: 'cardano',
+          toChain: 'ergo',
+          fromAddress: 'fromAddr',
+          toAddress: 'toAddr',
+          amount: '1000',
+          networkFee: '100',
+          bridgeFee: '100',
+          sourceChainTokenId: 'srcTok',
+          targetChainTokenId: 'dstTok',
+          sourceTxId: 'reorg-src-tx',
+          sourceBlockId: 'reorg-src-block',
+          requestId: 'reorg-req-1',
+          block: 'reorg-block-hash',
+          height: 500,
+          extractor: 'cardano-obs',
+        });
+
+        await watcherDb.checkNewObservation(savedObs, 'reorg-test-wid');
+        await watcherDb.submitTx(
+          'mockedSerializedTx',
+          'reorg-tx-id',
+          TxType.COMMITMENT,
+          500,
+          savedObs.requestId
+        );
+
+        expect(await statusRepo.count()).to.eql(1);
+        expect(await txRepo.count()).to.eql(1);
+
+        // Simulate AbstractObservationExtractor.forkBlock -> deleteBlockObservation
+        await obsRepo.delete({ block: 'reorg-block-hash' });
+
+        expect(await obsRepo.count()).to.eql(0);
+        expect(await statusRepo.count()).to.eql(0);
+        const remainingTxs = await txRepo.find({ relations: ['observation'] });
+        expect(remainingTxs).to.have.length(1);
+        expect(remainingTxs[0].txId).to.eql('reorg-tx-id');
+        expect(remainingTxs[0].observation).to.be.null;
+
+        // Verify down() and re-running up() preserve rows and toggle FK actions cleanly
+        await memoryDb.undoLastMigration();
+        const revertedStatusFks = await memoryDb.query(
+          `PRAGMA foreign_key_list('observation_status_entity')`
+        );
+        expect(revertedStatusFks[0].on_delete).to.eql('NO ACTION');
+        const revertedTxFks = await memoryDb.query(
+          `PRAGMA foreign_key_list('tx_entity')`
+        );
+        expect(revertedTxFks[0].on_delete).to.eql('NO ACTION');
+        expect(await txRepo.count()).to.eql(1);
+
+        await memoryDb.runMigrations();
+        const reappliedStatusFks = await memoryDb.query(
+          `PRAGMA foreign_key_list('observation_status_entity')`
+        );
+        expect(reappliedStatusFks[0].on_delete).to.eql('CASCADE');
+        const reappliedTxFks = await memoryDb.query(
+          `PRAGMA foreign_key_list('tx_entity')`
+        );
+        expect(reappliedTxFks[0].on_delete).to.eql('SET NULL');
+        expect(await txRepo.count()).to.eql(1);
+      } finally {
+        await memoryDb.destroy();
+      }
+    });
+  });
 });
