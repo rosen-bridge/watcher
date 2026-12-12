@@ -21,12 +21,17 @@ const permitRouter = Router();
 permitRouter.post(
   '',
   authenticateKey,
-  body('count').notEmpty().withMessage('key count is required!').isString(),
+  body('count')
+    .notEmpty()
+    .withMessage('key count is required!')
+    .isString()
+    .matches(/^0*[1-9]\d*$/)
+    .withMessage('key count must be a positive integer!'),
   async (req: Request, res: Response) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
-        throw new ApiValidationError(errors);
+        return sendApiError(res, new ApiValidationError(errors));
       }
       const tokenMap = TokensConfig.getInstance().getTokenMap();
       const RSNCount = tokenMap.unwrapAmount(
@@ -59,12 +64,17 @@ permitRouter.post(
 permitRouter.post(
   '/return',
   authenticateKey,
-  body('count').notEmpty().withMessage('key count is required!').isString(),
+  body('count')
+    .notEmpty()
+    .withMessage('key count is required!')
+    .isString()
+    .matches(/^0*[1-9]\d*$/)
+    .withMessage('key count must be a positive integer!'),
   async (req: Request, res: Response) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
-        throw new ApiValidationError(errors);
+        return sendApiError(res, new ApiValidationError(errors));
       }
       const tokenMap = TokensConfig.getInstance().getTokenMap();
       const RWTCount = tokenMap.unwrapAmount(
