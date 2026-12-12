@@ -43,7 +43,7 @@ export class TxEntity {
     nullable: true,
     onDelete: 'SET NULL',
   })
-  observation?: Relation<ObservationEntity>;
+  observation?: Relation<ObservationEntity> | null;
 
   @Column({ type: 'boolean' })
   deleted: boolean;

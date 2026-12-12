@@ -68,6 +68,128 @@ describe('Transaction queue tests', () => {
    */
   describe('Queue job', () => {
     /**
+     * @target Queue.job should invalidate and remove an unconfirmed commitment
+     * transaction when its observation was nullified by reorg
+     * @dependencies
+     * - WatcherDataBase
+     * - WatcherUtils
+     * - ErgoNetwork
+     * - TxEntity
+     * @scenario
+     * - construct an unconfirmed timed-out COMMITMENT tx with observation set to null
+     * - run Queue.job()
+     * @expected
+     * - isObservationValid and sendTx are not called
+     * - setTxValidStatus(tx, false) and removeTx(tx) are called without throwing
+     */
+    it('should invalidate and remove an unconfirmed commitment transaction when its observation was nullified by reorg', async () => {
+      const orphanedTx = new TxEntity();
+      orphanedTx.type = TxType.COMMITMENT;
+      orphanedTx.observation = null;
+      orphanedTx.txId = 'orphaned-commitment-tx';
+      orphanedTx.txSerialized = txEntity.txSerialized;
+      orphanedTx.updateBlock = height - 1;
+
+      chai.spy.on(dataBase, 'getAllTxs', () => [orphanedTx]);
+      chai.spy.on(dataBase, 'downgradeObservationTxStatus', () => undefined);
+      chai.spy.on(dataBase, 'removeTx', () => undefined);
+      chai.spy.on(dataBase, 'setTxValidStatus', () => undefined);
+      chai.spy.on(ErgoNetwork, 'getConfNum', () => -1);
+      chai.spy.on(ErgoNetwork, 'getHeight', () => height + 1000);
+      chai.spy.on(ErgoNetwork, 'sendTx', () => ({ success: true }));
+      chai.spy.on(dbConnection, 'isObservationValid', () => true);
+
+      await txQueue.job();
+
+      expect(dbConnection.isObservationValid).have.not.been.called;
+      expect(ErgoNetwork.sendTx).have.not.been.called;
+      expect(dataBase.setTxValidStatus).have.been.called.with(
+        orphanedTx,
+        false
+      );
+      expect(dataBase.downgradeObservationTxStatus).have.not.been.called;
+      expect(dataBase.removeTx).have.been.called.with(orphanedTx);
+    });
+
+    /**
+     * @target Queue.job should invalidate and remove an unconfirmed trigger
+     * transaction when its observation was nullified by reorg
+     * @dependencies
+     * - WatcherDataBase
+     * - WatcherUtils
+     * - ErgoNetwork
+     * - TxEntity
+     * @scenario
+     * - construct an unconfirmed timed-out TRIGGER tx with observation set to null
+     * - run Queue.job()
+     * @expected
+     * - isMergeHappened and sendTx are not called
+     * - setTxValidStatus(tx, false) and removeTx(tx) are called without throwing
+     */
+    it('should invalidate and remove an unconfirmed trigger transaction when its observation was nullified by reorg', async () => {
+      const orphanedTx = new TxEntity();
+      orphanedTx.type = TxType.TRIGGER;
+      orphanedTx.observation = null;
+      orphanedTx.txId = 'orphaned-trigger-tx';
+      orphanedTx.txSerialized = txEntity.txSerialized;
+      orphanedTx.updateBlock = height - 1;
+
+      chai.spy.on(dataBase, 'getAllTxs', () => [orphanedTx]);
+      chai.spy.on(dataBase, 'downgradeObservationTxStatus', () => undefined);
+      chai.spy.on(dataBase, 'removeTx', () => undefined);
+      chai.spy.on(dataBase, 'setTxValidStatus', () => undefined);
+      chai.spy.on(ErgoNetwork, 'getConfNum', () => -1);
+      chai.spy.on(ErgoNetwork, 'getHeight', () => height + 1000);
+      chai.spy.on(ErgoNetwork, 'sendTx', () => ({ success: true }));
+      chai.spy.on(dbConnection, 'isMergeHappened', () => false);
+
+      await txQueue.job();
+
+      expect(dbConnection.isMergeHappened).have.not.been.called;
+      expect(ErgoNetwork.sendTx).have.not.been.called;
+      expect(dataBase.setTxValidStatus).have.been.called.with(
+        orphanedTx,
+        false
+      );
+      expect(dataBase.downgradeObservationTxStatus).have.not.been.called;
+      expect(dataBase.removeTx).have.been.called.with(orphanedTx);
+    });
+
+    /**
+     * @target Queue.job should continue sending REDEEM transactions without an
+     * observation
+     * @dependencies
+     * - WatcherDataBase
+     * - ErgoNetwork
+     * - TxEntity
+     * @scenario
+     * - construct an unconfirmed REDEEM tx with observation set to undefined
+     * - run Queue.job()
+     * @expected
+     * - verifyTx returns true and ErgoNetwork.sendTx is called once
+     */
+    it('should continue sending REDEEM transactions without an observation', async () => {
+      const redeemTx = new TxEntity();
+      redeemTx.type = TxType.REDEEM;
+      redeemTx.observation = undefined;
+      redeemTx.txId = 'redeem-no-obs-tx';
+      redeemTx.txSerialized = txEntity.txSerialized;
+      redeemTx.updateBlock = height;
+
+      chai.spy.on(dataBase, 'getAllTxs', () => [redeemTx]);
+      chai.spy.on(dataBase, 'setTxValidStatus', () => undefined);
+      chai.spy.on(dataBase, 'setTxUpdateHeight', () => undefined);
+      chai.spy.on(ErgoNetwork, 'getConfNum', () => -1);
+      chai.spy.on(ErgoNetwork, 'getHeight', () => height);
+      chai.spy.on(ErgoNetwork, 'sendTx', () => ({ success: true }));
+
+      await txQueue.job();
+
+      expect(ErgoNetwork.sendTx).have.been.called.once;
+      expect(dataBase.setTxValidStatus).have.been.called.with(redeemTx, true);
+    });
+
+    /**
      * Expected Output:
      *    The function should resend the ready commitment transaction
      *    Because its unavailable, but still valid
@@ -232,74 +354,6 @@ describe('Transaction queue tests', () => {
         observation
       );
       expect(dataBase.removeTx).have.been.called.with(txEntity);
-    });
-
-    /**
-     * Expected Output:
-     *    An unconfirmed commitment tx whose observation was deleted on reorg (SET NULL)
-     *    should be treated as invalid without throwing, and removed once timed out.
-     */
-    it('should invalidate and remove an unconfirmed commitment transaction when its observation was nullified by reorg', async () => {
-      const orphanedTx = new TxEntity();
-      orphanedTx.type = TxType.COMMITMENT;
-      orphanedTx.observation = undefined;
-      orphanedTx.txId = 'orphaned-commitment-tx';
-      orphanedTx.txSerialized = txEntity.txSerialized;
-      orphanedTx.updateBlock = height - 1;
-
-      chai.spy.on(dataBase, 'getAllTxs', () => [orphanedTx]);
-      chai.spy.on(dataBase, 'downgradeObservationTxStatus', () => undefined);
-      chai.spy.on(dataBase, 'removeTx', () => undefined);
-      chai.spy.on(dataBase, 'setTxValidStatus', () => undefined);
-      chai.spy.on(ErgoNetwork, 'getConfNum', () => -1);
-      chai.spy.on(ErgoNetwork, 'getHeight', () => height + 1000);
-      chai.spy.on(ErgoNetwork, 'sendTx', () => ({ success: true }));
-      chai.spy.on(dbConnection, 'isObservationValid', () => true);
-
-      await txQueue.job();
-
-      expect(dbConnection.isObservationValid).have.not.been.called;
-      expect(ErgoNetwork.sendTx).have.not.been.called;
-      expect(dataBase.setTxValidStatus).have.been.called.with(
-        orphanedTx,
-        false
-      );
-      expect(dataBase.downgradeObservationTxStatus).have.not.been.called;
-      expect(dataBase.removeTx).have.been.called.with(orphanedTx);
-    });
-
-    /**
-     * Expected Output:
-     *    An unconfirmed trigger tx whose observation was deleted on reorg (SET NULL)
-     *    should be treated as invalid without throwing, and removed once timed out.
-     */
-    it('should invalidate and remove an unconfirmed trigger transaction when its observation was nullified by reorg', async () => {
-      const orphanedTx = new TxEntity();
-      orphanedTx.type = TxType.TRIGGER;
-      orphanedTx.observation = undefined;
-      orphanedTx.txId = 'orphaned-trigger-tx';
-      orphanedTx.txSerialized = txEntity.txSerialized;
-      orphanedTx.updateBlock = height - 1;
-
-      chai.spy.on(dataBase, 'getAllTxs', () => [orphanedTx]);
-      chai.spy.on(dataBase, 'downgradeObservationTxStatus', () => undefined);
-      chai.spy.on(dataBase, 'removeTx', () => undefined);
-      chai.spy.on(dataBase, 'setTxValidStatus', () => undefined);
-      chai.spy.on(ErgoNetwork, 'getConfNum', () => -1);
-      chai.spy.on(ErgoNetwork, 'getHeight', () => height + 1000);
-      chai.spy.on(ErgoNetwork, 'sendTx', () => ({ success: true }));
-      chai.spy.on(dbConnection, 'isMergeHappened', () => false);
-
-      await txQueue.job();
-
-      expect(dbConnection.isMergeHappened).have.not.been.called;
-      expect(ErgoNetwork.sendTx).have.not.been.called;
-      expect(dataBase.setTxValidStatus).have.been.called.with(
-        orphanedTx,
-        false
-      );
-      expect(dataBase.downgradeObservationTxStatus).have.not.been.called;
-      expect(dataBase.removeTx).have.been.called.with(orphanedTx);
     });
   });
 
