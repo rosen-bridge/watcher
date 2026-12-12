@@ -46,8 +46,8 @@ permitRouter.post(
     } catch (e) {
       if (!(e instanceof ApiError)) {
         logger.warn(`An error occurred while locking RSN: ${e}`);
-        sendApiError(res, e);
       }
+      sendApiError(res, e);
     }
   }
 );
@@ -84,8 +84,8 @@ permitRouter.post(
     } catch (e) {
       if (!(e instanceof ApiError)) {
         logger.warn(`An error occurred while returning permits: ${e}`);
-        sendApiError(res, e);
       }
+      sendApiError(res, e);
     }
   }
 );
