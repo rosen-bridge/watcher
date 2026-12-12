@@ -1,6 +1,6 @@
 export interface TokenInterface {
   tokenId: string;
-  amount: string;
+  amount: string | number;
 }
 
 export interface CastReqInterface {

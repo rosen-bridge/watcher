@@ -1,4 +1,5 @@
 import express, { Request, Response } from 'express';
+import { body, validationResult } from 'express-validator';
 import { AddressBalance, TokenData } from '../ergo/interfaces';
 import { Transaction } from './Transaction';
 import { ERGO_NATIVE_ASSET } from '../config/constants';
@@ -7,6 +8,7 @@ import { DefaultLogger } from '@rosen-bridge/abstract-logger';
 import { authenticateKey } from './authentication';
 import { CastReqInterface, TokenInterface } from '../types/apis';
 import { HttpStatus } from '../constants';
+import { ApiError, ApiValidationError } from '../errors/apiErrors';
 import { sendApiError } from '../errors/apiErrors/utils';
 
 const logger = DefaultLogger.getInstance().child(import.meta.url);
@@ -52,8 +54,27 @@ const castReqBodyToWithdrawBody = (reqBody: CastReqInterface): WithdrawBody => {
 withdrawRouter.post(
   '/',
   authenticateKey,
+  body('address').notEmpty().withMessage('address is required!').isString(),
+  body('tokens')
+    .isArray({ min: 1 })
+    .withMessage('tokens must be a non-empty array!'),
+  body('tokens.*.tokenId')
+    .notEmpty()
+    .withMessage('tokenId is required!')
+    .isString(),
+  body('tokens.*.amount')
+    .custom(
+      (value) =>
+        (typeof value === 'string' && /^[1-9]\d*$/.test(value)) ||
+        (Number.isSafeInteger(value) && value > 0)
+    )
+    .withMessage('amount must be a positive integer!'),
   async (req: Request, res: Response) => {
     try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        throw new ApiValidationError(errors);
+      }
       const withdrawBody = castReqBodyToWithdrawBody(req.body);
       const txInstance = Transaction.getInstance();
       const txId = await txInstance.withdrawFromWallet(
@@ -65,7 +86,9 @@ withdrawRouter.post(
         .contentType('application/json')
         .send(JSON.stringify({ txId, status: 'OK' }));
     } catch (e) {
-      logger.warn(`An error occurred while withdrawing from wallet: ${e}`);
+      if (!(e instanceof ApiError)) {
+        logger.warn(`An error occurred while withdrawing from wallet: ${e}`);
+      }
       sendApiError(res, e);
     }
   }

@@ -19,6 +19,14 @@ import { ErgoNetwork } from '../../src/ergo/network/ergoNetwork';
 import { ErgoUtils } from '../../src/ergo/utils';
 import { fillORM, loadDataBase } from '../database/watcherDatabase';
 import { Transaction } from '../../src/api/Transaction';
+import express from 'express';
+import request from 'supertest';
+import { blake2b } from 'blakejs';
+import { BoxEntity } from '@rosen-bridge/address-extractor';
+import { getConfig } from '../../src/config/config';
+import { uint8ArrayToHex } from '../../src/utils/utils';
+import withdrawRouter from '../../src/api/withdraw';
+import widBox from '../ergoUtils/dataset/WIDBox.json' assert { type: 'json' };
 
 chai.use(spies);
 const signedErgTx = wasm.Transaction.from_json(
@@ -50,6 +58,87 @@ describe('Transaction', () => {
   });
 
   describe('withdrawFromWallet', () => {
+    /**
+     * @target Transaction.withdrawFromWallet should return surplus WID to the owner and keep one in change
+     * @dependencies
+     * - WatcherDataBase, ErgoNetwork, ErgoUtils.createAndSignTx, TransactionUtils.submitTransaction, getConfig
+     * @scenario
+     * - request two of three WIDs one nanoERG below the required balance and at it, then request one plus two and the last WID
+     * @expected
+     * - only the second request pays two WIDs and returns one in change; the other three return 400 before signing
+     */
+    it('should return surplus WID to the owner and keep one in change', async () => {
+      const app = express();
+      app.use(express.json());
+      app.use('/withdraw', withdrawRouter);
+      const header = 'sample-watcher-fixture-input';
+      sinon
+        .stub(getConfig().general, 'apiKeyHash')
+        .value(uint8ArrayToHex(blake2b(header, undefined, 32)));
+      const tokenId = widBox.assets[0].tokenId;
+      sinon.stub(Transaction, 'watcherWID').value(tokenId);
+      const walletBox = new BoxEntity();
+      const setBalance = (amount: number, value = widBox.value) => {
+        const box = wasm.ErgoBox.from_json(
+          JSON.stringify({
+            ...widBox,
+            boxId: undefined,
+            value,
+            assets: [{ tokenId, amount }],
+          })
+        );
+        walletBox.serialized = Buffer.from(
+          box.sigma_serialize_bytes()
+        ).toString('base64');
+      };
+      sinon.stub(watcherDb, 'getUnspentAddressBoxes').resolves([walletBox]);
+      sinon.stub(ErgoNetwork, 'trackMemPool').resolvesArg(0);
+      sinon.stub(watcherDb, 'trackTxQueue').resolvesArg(0);
+      sinon.stub(ErgoNetwork, 'getHeight').resolves(204201);
+      const sign = sinon
+        .stub(ErgoUtils, 'createAndSignTx')
+        .resolves(signedTokenTx);
+      const submit = sinon
+        .stub(Transaction.txUtils, 'submitTransaction')
+        .resolves();
+      const withdraw = (...amounts: number[]) =>
+        request(app)
+          .post('/withdraw')
+          .set('Api-Key', header)
+          .send({
+            address: '9gwWZGZgZhGjp1ZKNQ5rtxNELamz6trq9tigDsKRy71boWq3Fqq',
+            tokens: amounts.map((amount) => ({ tokenId, amount })),
+          });
+      const minBoxValue = Number(getConfig().general.minBoxValue);
+      const fee = Number(getConfig().general.fee);
+      const changeFloor = wasm.BoxValue.SAFE_USER_MIN().as_i64().as_num();
+      const required =
+        minBoxValue + fee + Math.max(minBoxValue, changeFloor + 1);
+      setBalance(3, required - 1);
+      expect((await withdraw(2)).status).to.equal(400);
+      expect(sign.called).to.be.false;
+      expect(submit.called).to.be.false;
+      setBalance(3, required);
+      expect((await withdraw(2)).status).to.equal(200);
+      const [, inputs, outputs, height] = sign.firstCall.args;
+      expect(outputs[0].tokens().get(0).amount().as_i64().to_str()).to.equal(
+        '2'
+      );
+      const change = ErgoUtils.createChangeBox(
+        inputs,
+        outputs,
+        height,
+        secret1
+      );
+      expect(change?.tokens().get(0).id().to_str()).to.equal(tokenId);
+      expect(change?.tokens().get(0).amount().as_i64().to_str()).to.equal('1');
+      expect((await withdraw(1, 2)).status).to.equal(400);
+      setBalance(1);
+      expect((await withdraw(1)).status).to.equal(400);
+      expect(sign.calledOnce).to.be.true;
+      expect(submit.calledOnce).to.be.true;
+    });
+
     /**
      * @target Transactions.withdrawFromWallet should create erg tx
      * and call submitTransaction successfully
