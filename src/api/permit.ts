@@ -21,7 +21,12 @@ const permitRouter = Router();
 permitRouter.post(
   '',
   authenticateKey,
-  body('count').notEmpty().withMessage('key count is required!').isString(),
+  body('count')
+    .notEmpty()
+    .withMessage('key count is required!')
+    .isString()
+    .matches(/^0*[1-9]\d*$/)
+    .withMessage('key count must be a positive integer!'),
   async (req: Request, res: Response) => {
     try {
       const errors = validationResult(req);
@@ -59,7 +64,12 @@ permitRouter.post(
 permitRouter.post(
   '/return',
   authenticateKey,
-  body('count').notEmpty().withMessage('key count is required!').isString(),
+  body('count')
+    .notEmpty()
+    .withMessage('key count is required!')
+    .isString()
+    .matches(/^0*[1-9]\d*$/)
+    .withMessage('key count must be a positive integer!'),
   async (req: Request, res: Response) => {
     try {
       const errors = validationResult(req);
