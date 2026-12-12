@@ -39,8 +39,11 @@ export class TxEntity {
   @Column({ type: 'varchar' })
   txSerialized: string;
 
-  @ManyToOne('ObservationEntity', 'id', { nullable: true })
-  observation?: Relation<ObservationEntity>;
+  @ManyToOne('ObservationEntity', 'id', {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  observation?: Relation<ObservationEntity> | null;
 
   @Column({ type: 'boolean' })
   deleted: boolean;

@@ -771,4 +771,164 @@ describe('WatcherModel tests', () => {
       expect(data[0].txId).to.eql('mockedTxId2');
     });
   });
+
+  describe('observation foreign key reorg deletion', () => {
+    /**
+     * @target WatcherDataBase should cascade ObservationStatusEntity and nullify
+     * TxEntity.observation when an observation is deleted on reorg
+     * @dependencies
+     * - WatcherDataBase
+     * - ObservationEntity
+     * - ObservationStatusEntity
+     * - TxEntity
+     * - SQLite migrations
+     * @scenario
+     * - initialize a fresh migrated SQLite database with PRAGMA foreign_keys = ON
+     * - insert an observation, its observation_status_entity, and two tx_entity rows
+     *   (COMMITMENT and TRIGGER) referencing that observation
+     * - delete the observation by block hash (simulating forkBlock)
+     * - keep a second observation with its status and transaction through down() and up()
+     * @expected
+     * - observation_status_entity row is deleted via ON DELETE CASCADE
+     * - both tx_entity rows remain with observation nullified via ON DELETE SET NULL
+     * - down() restores NO ACTION and up() restores CASCADE / SET NULL without losing rows
+     */
+    it('should cascade ObservationStatusEntity and nullify TxEntity.observation when an observation is deleted on reorg', async () => {
+      const sqliteDb = await createMemoryDatabase();
+      try {
+        const watcherDb = new WatcherDataBase(sqliteDb);
+        await sqliteDb.query('PRAGMA foreign_keys = ON');
+
+        const statusFks = await sqliteDb.query(
+          `PRAGMA foreign_key_list('observation_status_entity')`
+        );
+        expect(statusFks[0].on_delete).to.eql('CASCADE');
+        const txFks = await sqliteDb.query(
+          `PRAGMA foreign_key_list('tx_entity')`
+        );
+        expect(txFks[0].on_delete).to.eql('SET NULL');
+
+        const obsRepo = sqliteDb.getRepository(ObservationEntity);
+        const statusRepo = sqliteDb.getRepository(ObservationStatusEntity);
+        const txRepo = sqliteDb.getRepository(TxEntity);
+
+        const observation = {
+          fromChain: 'cardano',
+          toChain: 'ergo',
+          fromAddress: 'fromAddr',
+          toAddress: 'toAddr',
+          amount: '1000',
+          networkFee: '100',
+          bridgeFee: '100',
+          sourceChainTokenId: 'srcTok',
+          targetChainTokenId: 'dstTok',
+          sourceTxId: 'reorg-src-tx',
+          sourceBlockId: 'reorg-src-block',
+          requestId: 'reorg-req-1',
+          block: 'reorg-block-hash',
+          height: 500,
+          extractor: 'cardano-obs',
+        };
+        const savedObs = await obsRepo.save({ ...observation });
+
+        await watcherDb.checkNewObservation(savedObs, 'reorg-test-wid');
+        await watcherDb.submitTx(
+          'mockedSerializedTx',
+          'reorg-commitment-tx-id',
+          TxType.COMMITMENT,
+          500,
+          savedObs.requestId
+        );
+        await watcherDb.submitTx(
+          'mockedSerializedTx2',
+          'reorg-trigger-tx-id',
+          TxType.TRIGGER,
+          501,
+          savedObs.requestId
+        );
+
+        expect(await statusRepo.count()).to.eql(1);
+        expect(await txRepo.count()).to.eql(2);
+
+        // Simulate AbstractObservationExtractor.forkBlock -> deleteBlockObservation
+        await obsRepo.delete({ block: 'reorg-block-hash' });
+
+        expect(await obsRepo.count()).to.eql(0);
+        expect(await statusRepo.count()).to.eql(0);
+        const remainingTxs = await txRepo.find({
+          relations: ['observation'],
+          order: { id: 'ASC' },
+        });
+        expect(remainingTxs).to.have.length(2);
+        expect(remainingTxs.map((tx) => tx.txId)).to.eql([
+          'reorg-commitment-tx-id',
+          'reorg-trigger-tx-id',
+        ]);
+        expect(remainingTxs[0].observation).to.be.null;
+        expect(remainingTxs[1].observation).to.be.null;
+
+        const retained = await obsRepo.save({
+          ...observation,
+          sourceTxId: 'retained-src-tx',
+          sourceBlockId: 'retained-src-block',
+          requestId: 'retained-request',
+          block: 'retained-block',
+        });
+        await watcherDb.checkNewObservation(retained, 'reorg-test-wid');
+        await watcherDb.submitTx(
+          'retained-serialized-tx',
+          'retained-tx-id',
+          TxType.COMMITMENT,
+          502,
+          retained.requestId
+        );
+        const retainedStatus = await statusRepo.findOneByOrFail({
+          observation: { id: retained.id },
+        });
+        const retainedTx = await txRepo.findOneByOrFail({
+          txId: 'retained-tx-id',
+        });
+        const verifyRows = async () => {
+          expect(await statusRepo.count()).to.eql(1);
+          expect(await txRepo.count()).to.eql(3);
+          const status = await statusRepo.findOneOrFail({
+            where: { id: retainedStatus.id },
+            relations: ['observation'],
+          });
+          expect(status.status).to.eql(retainedStatus.status);
+          expect(status.observation.id).to.eql(retained.id);
+          const tx = await txRepo.findOneOrFail({
+            where: { id: retainedTx.id },
+            relations: ['observation'],
+          });
+          expect(tx.observation?.id).to.eql(retained.id);
+          expect(tx.txSerialized).to.eql('retained-serialized-tx');
+          expect(await sqliteDb.query('PRAGMA foreign_key_check')).to.eql([]);
+        };
+        await sqliteDb.undoLastMigration();
+        const revertedStatusFks = await sqliteDb.query(
+          `PRAGMA foreign_key_list('observation_status_entity')`
+        );
+        expect(revertedStatusFks[0].on_delete).to.eql('NO ACTION');
+        const revertedTxFks = await sqliteDb.query(
+          `PRAGMA foreign_key_list('tx_entity')`
+        );
+        expect(revertedTxFks[0].on_delete).to.eql('NO ACTION');
+        await verifyRows();
+
+        await sqliteDb.runMigrations();
+        const reappliedStatusFks = await sqliteDb.query(
+          `PRAGMA foreign_key_list('observation_status_entity')`
+        );
+        expect(reappliedStatusFks[0].on_delete).to.eql('CASCADE');
+        const reappliedTxFks = await sqliteDb.query(
+          `PRAGMA foreign_key_list('tx_entity')`
+        );
+        expect(reappliedTxFks[0].on_delete).to.eql('SET NULL');
+        await verifyRows();
+      } finally {
+        await sqliteDb.destroy();
+      }
+    });
+  });
 });

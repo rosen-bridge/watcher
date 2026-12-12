@@ -5,6 +5,7 @@ import { WatcherMigration1720424860524 } from './postgres/1720424860524-watcherM
 import { WatcherMigration1722549850233 } from './postgres/1722549850233-watcherMigration';
 import { WatcherMigration1722867363628 } from './postgres/1722867363628-watcherMigration';
 import { WatcherMigration1784715486000 } from './postgres/1784715486000-watcherMigration';
+import { WatcherMigration1796500000000 } from './postgres/1796500000000-watcherMigration';
 import { WatcherMigration1700641198429 } from './sqlite/1700641198429-watcherMigration';
 import { WatcherMigration1703244614956 } from './sqlite/1703244614956-watcherMigration';
 import { WatcherMigration1704105040303 } from './sqlite/1704105040303-watcherMigration';
@@ -24,6 +25,7 @@ import { WatcherMigration1788300000000 } from './sqlite/1788300000000-watcherMig
 import { WatcherMigration1784716748000 } from './sqlite/1784716748000-watcherMigration';
 import { WatcherMigration1788296714000 } from './sqlite/1788296714000-watcherMigration';
 import { WatcherMigration1791400000000 } from './sqlite/1791400000000-watcherMigration';
+import { WatcherMigration1796500000001 } from './sqlite/1796500000001-watcherMigration';
 
 export default {
   sqlite: [
@@ -46,6 +48,7 @@ export default {
     WatcherMigration1788296714000,
     WatcherMigration1788300000000,
     WatcherMigration1791400000000,
+    WatcherMigration1796500000001,
   ],
   postgres: [
     WatcherMigration1700710099334,
@@ -55,5 +58,6 @@ export default {
     WatcherMigration1722549850233,
     WatcherMigration1722867363628,
     WatcherMigration1784715486000,
+    WatcherMigration1796500000000,
   ],
 };
