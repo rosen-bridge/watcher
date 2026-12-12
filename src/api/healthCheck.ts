@@ -1,4 +1,5 @@
 import express, { Request, Response } from 'express';
+import { authenticateKey } from './authentication';
 import { stringifyQueryParam } from '../utils/utils';
 import { HealthCheckSingleton } from '../utils/healthCheck';
 import { DefaultLogger } from '@rosen-bridge/abstract-logger';
@@ -50,6 +51,7 @@ healthRouter.get(
  */
 healthRouter.put(
   '/parameter/:paramName',
+  authenticateKey,
   async (req: Request, res: Response) => {
     try {
       const healthCheck = HealthCheckSingleton.getInstance();
