@@ -226,6 +226,40 @@ describe('Testing ergoUtils', () => {
     });
 
     /**
+     * @target ErgoUtils.createChangeBox should throw ChangeBoxCreationError when
+     * WID token is unconsumed in zero-change branch
+     * @dependencies
+     * - Transaction
+     * - ergo-lib-wasm-nodejs
+     * - WIDBox fixture
+     * @scenario
+     * - stub Transaction.watcherWID to the WIDBox token id
+     * - pass WIDBox as input and a single output consuming all ERG without the WID token
+     * - call ErgoUtils.createChangeBox
+     * @expected
+     * - throws ChangeBoxCreationError naming the unconsumed WID token instead of returning null
+     */
+    it('should throw ChangeBoxCreationError when WID token is unconsumed in zero-change branch', () => {
+      const wid = WIDBox.assets[0].tokenId;
+      const widStub = sinon.stub(Transaction, 'watcherWID').value(wid);
+      try {
+        const widBoxes = wasm.ErgoBoxes.from_boxes_json([WIDBox]);
+        const widValue = BigInt(WIDBox.value);
+        const output = new wasm.ErgoBoxCandidateBuilder(
+          wasm.BoxValue.from_i64(wasm.I64.from_str(widValue.toString())),
+          contract,
+          10
+        ).build();
+
+        expect(() => {
+          ErgoUtils.createChangeBox(widBoxes, [output], 10, secret);
+        }).to.throw(ChangeBoxCreationError, wid);
+      } finally {
+        widStub.restore();
+      }
+    });
+
+    /**
      * @target ErgoUtils.createChangeBox should create a change box with correct amount of tokens
      * @dependencies
      * @scenario
