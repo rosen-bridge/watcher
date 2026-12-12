@@ -63,9 +63,9 @@ describe('Transaction', () => {
      * @dependencies
      * - WatcherDataBase, ErgoNetwork, ErgoUtils.createAndSignTx, TransactionUtils.submitTransaction, getConfig
      * @scenario
-     * - request two WID out of three, then the last WID and a duplicate entry totaling three
+     * - request two of three WIDs one nanoERG below the required balance and at it, then request one plus two and the last WID
      * @expected
-     * - the first request pays two and returns one in change; the others return 400 before signing
+     * - only the second request pays two WIDs and returns one in change; the other three return 400 before signing
      */
     it('should return surplus WID to the owner and keep one in change', async () => {
       const app = express();
