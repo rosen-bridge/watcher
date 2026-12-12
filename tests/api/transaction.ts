@@ -78,11 +78,12 @@ describe('Transaction', () => {
       const tokenId = widBox.assets[0].tokenId;
       sinon.stub(Transaction, 'watcherWID').value(tokenId);
       const walletBox = new BoxEntity();
-      const setBalance = (amount: number) => {
+      const setBalance = (amount: number, value = widBox.value) => {
         const box = wasm.ErgoBox.from_json(
           JSON.stringify({
             ...widBox,
             boxId: undefined,
+            value,
             assets: [{ tokenId, amount }],
           })
         );
@@ -108,7 +109,16 @@ describe('Transaction', () => {
             address: '9gwWZGZgZhGjp1ZKNQ5rtxNELamz6trq9tigDsKRy71boWq3Fqq',
             tokens: amounts.map((amount) => ({ tokenId, amount })),
           });
-      setBalance(3);
+      const minBoxValue = Number(getConfig().general.minBoxValue);
+      const fee = Number(getConfig().general.fee);
+      const changeFloor = wasm.BoxValue.SAFE_USER_MIN().as_i64().as_num();
+      const required =
+        minBoxValue + fee + Math.max(minBoxValue, changeFloor + 1);
+      setBalance(3, required - 1);
+      expect((await withdraw(2)).status).to.equal(400);
+      expect(sign.called).to.be.false;
+      expect(submit.called).to.be.false;
+      setBalance(3, required);
       expect((await withdraw(2)).status).to.equal(200);
       const [, inputs, outputs, height] = sign.firstCall.args;
       expect(outputs[0].tokens().get(0).amount().as_i64().to_str()).to.equal(
