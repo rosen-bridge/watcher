@@ -233,6 +233,101 @@ describe('Transaction queue tests', () => {
       );
       expect(dataBase.removeTx).have.been.called.with(txEntity);
     });
+
+    /**
+     * @target Queue.job should await resetTxStatus completion when verifyTx fails
+     * @dependencies
+     * - WatcherDataBase
+     * - WatcherUtils
+     * - ErgoNetwork
+     * - TxEntity
+     * @scenario
+     * - mock an unconfirmed timed-out commitment tx whose observation is invalid
+     * - delay setTxValidStatus asynchronously before resolving
+     * - await Queue.job()
+     * @expected
+     * - setTxValidStatus, downgradeObservationTxStatus, and removeTx should all
+     *   have completed before Queue.job() resolves
+     */
+    it('should await resetTxStatus completion when verifyTx fails', async () => {
+      txEntity.type = TxType.COMMITMENT;
+      let resetSettled = false;
+      chai.spy.on(dataBase, 'getAllTxs', () => [txEntity]);
+      chai.spy.on(
+        dataBase,
+        'setTxValidStatus',
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              resetSettled = true;
+              resolve();
+            }, 25);
+          })
+      );
+      chai.spy.on(dataBase, 'downgradeObservationTxStatus', () => undefined);
+      chai.spy.on(dataBase, 'removeTx', () => undefined);
+      chai.spy.on(ErgoNetwork, 'getConfNum', () => -1);
+      chai.spy.on(ErgoNetwork, 'getHeight', () => height + 1000);
+      chai.spy.on(ErgoNetwork, 'sendTx');
+      chai.spy.on(dbConnection, 'isObservationValid', () => false);
+
+      await txQueue.job();
+
+      expect(resetSettled).to.be.true;
+      expect(dataBase.downgradeObservationTxStatus).have.been.called.with(
+        observation
+      );
+      expect(dataBase.removeTx).have.been.called.with(txEntity);
+    });
+
+    /**
+     * @target Queue.job should await resetTxStatus completion when sendTx fails
+     * with invalid inputs
+     * @dependencies
+     * - WatcherDataBase
+     * - WatcherUtils
+     * - ErgoNetwork
+     * - TxEntity
+     * @scenario
+     * - mock an unconfirmed timed-out commitment tx whose sendTx fails and
+     *   checkTxInputs returns false
+     * - delay setTxValidStatus asynchronously before resolving
+     * - await Queue.job()
+     * @expected
+     * - setTxValidStatus, downgradeObservationTxStatus, and removeTx should all
+     *   have completed before Queue.job() resolves
+     */
+    it('should await resetTxStatus completion when sendTx fails with invalid inputs', async () => {
+      txEntity.type = TxType.COMMITMENT;
+      let resetSettled = false;
+      chai.spy.on(dataBase, 'getAllTxs', () => [txEntity]);
+      chai.spy.on(
+        dataBase,
+        'setTxValidStatus',
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              resetSettled = true;
+              resolve();
+            }, 25);
+          })
+      );
+      chai.spy.on(dataBase, 'downgradeObservationTxStatus', () => undefined);
+      chai.spy.on(dataBase, 'removeTx', () => undefined);
+      chai.spy.on(ErgoNetwork, 'getConfNum', () => -1);
+      chai.spy.on(ErgoNetwork, 'getHeight', () => height + 1000);
+      chai.spy.on(ErgoNetwork, 'sendTx', () => ({ success: false }));
+      chai.spy.on(ErgoNetwork, 'checkTxInputs', () => false);
+      chai.spy.on(dbConnection, 'isObservationValid', () => true);
+
+      await txQueue.job();
+
+      expect(resetSettled).to.be.true;
+      expect(dataBase.downgradeObservationTxStatus).have.been.called.with(
+        observation
+      );
+      expect(dataBase.removeTx).have.been.called.with(txEntity);
+    });
   });
 
   describe('processConfirmedTx', () => {
