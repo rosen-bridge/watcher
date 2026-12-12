@@ -5,13 +5,14 @@ import { DefaultLogger } from '@rosen-bridge/abstract-logger';
 
 import { ErgoNetwork } from '../ergo/network/ergoNetwork';
 import { Boxes } from '../ergo/boxes';
-import { ErgoUtils } from '../ergo/utils';
+import { bigintMax, ErgoUtils } from '../ergo/utils';
 import { getConfig } from '../config/config';
 import { WatcherDataBase } from '../database/models/watcherModel';
 import { TransactionUtils } from '../utils/watcherUtils';
 import { TxType } from '../database/entities/txEntity';
 import { AddressBalance } from '../ergo/interfaces';
 import { ChangeBoxCreationError, NoWID, NotEnoughFund } from '../errors/errors';
+import { ApiError } from '../errors/apiErrors';
 import { DetachWID } from '../transactions/detachWID';
 import {
   ERGO_CHAIN_NAME,
@@ -790,12 +791,25 @@ export class Transaction {
     const minBoxValue = BigInt(config.general.minBoxValue);
     const assetsMap = new Map<string, bigint>();
     amount.tokens.forEach((token) => {
-      assetsMap.set(token.tokenId, token.amount);
+      const total = (assetsMap.get(token.tokenId) ?? 0n) + token.amount;
+      assetsMap.set(token.tokenId, total);
     });
+    const wid = Transaction.watcherWID;
+    const widAmount = wid ? assetsMap.get(wid) : undefined;
+    const outputValue = bigintMax(amount.nanoErgs, minBoxValue);
+    let requiredValue = amount.nanoErgs + fee + minBoxValue;
+    if (wid && widAmount) {
+      assetsMap.set(wid, widAmount + 1n);
+      const changeValue = bigintMax(
+        minBoxValue,
+        BigInt(wasm.BoxValue.SAFE_USER_MIN().as_i64().to_str()) + 1n
+      );
+      requiredValue = outputValue + fee + changeValue;
+    }
 
     try {
       const coveringBoxes = await Transaction.boxes.getCoveringBoxes(
-        amount.nanoErgs + fee + minBoxValue,
+        requiredValue,
         assetsMap
       );
       const height = await ErgoNetwork.getHeight();
@@ -811,8 +825,7 @@ export class Transaction {
       const userBox = Transaction.boxes.createCustomBox(
         wasm.Contract.pay_to_address(address),
         {
-          nanoErgs:
-            amount.nanoErgs > minBoxValue ? amount.nanoErgs : minBoxValue,
+          nanoErgs: outputValue,
           tokens: [...amount.tokens],
         },
         height
@@ -837,6 +850,12 @@ export class Transaction {
           "Transaction input and output doesn't match. Input boxesSample assets must be more or equal to the outputs assets."
         );
       } else if (e instanceof NotEnoughFund) {
+        if (widAmount) {
+          throw new ApiError(
+            'Insufficient funds to withdraw and keep one WID in the watcher wallet',
+            HttpStatus.BAD_REQUEST
+          );
+        }
         // TODO: Send notification (https://git.ergopool.io/ergo/rosen-bridge/watcher/-/issues/33)
         logger.warn(
           `Transaction build failed due to asset insufficiency in the watcher: ${e.message}`

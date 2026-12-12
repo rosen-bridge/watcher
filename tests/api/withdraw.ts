@@ -116,46 +116,6 @@ describe('Withdraw API validation and WID guard', () => {
   });
 
   /**
-   * @target withdrawRouter should reject withdrawing the watcher WID token
-   * @dependencies
-   * - express
-   * - supertest
-   * - getConfig
-   * - Transaction
-   * @scenario
-   * - stub Transaction.watcherWID to SAMPLE_WID
-   * - send POST /withdraw requesting SAMPLE_WID alone and alongside another token
-   * @expected
-   * - both requests return HTTP 400 and Transaction.getInstance is not called
-   */
-  it('should reject withdrawing the watcher WID token', async () => {
-    sinon.stub(Transaction, 'watcherWID').value(SAMPLE_WID);
-    const getInstanceStub = sinon.stub(Transaction, 'getInstance');
-
-    const widOnlyRes = await request(app)
-      .post('/withdraw')
-      .set('Api-Key', SAMPLE_HEADER_VALUE)
-      .send({
-        address: SAMPLE_ADDRESS,
-        tokens: [{ tokenId: SAMPLE_WID, amount: 1 }],
-      });
-    expect(widOnlyRes.status).to.equal(400);
-
-    const widMixedRes = await request(app)
-      .post('/withdraw')
-      .set('Api-Key', SAMPLE_HEADER_VALUE)
-      .send({
-        address: SAMPLE_ADDRESS,
-        tokens: [
-          { tokenId: SAMPLE_TOKEN, amount: '5' },
-          { tokenId: SAMPLE_WID, amount: '1' },
-        ],
-      });
-    expect(widMixedRes.status).to.equal(400);
-    expect(getInstanceStub.called).to.be.false;
-  });
-
-  /**
    * @target withdrawRouter should accept valid non-WID withdraw requests with
    * positive safe integer numbers and positive integer strings
    * @dependencies

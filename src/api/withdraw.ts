@@ -29,12 +29,6 @@ const castReqBodyToWithdrawBody = (reqBody: CastReqInterface): WithdrawBody => {
   let nanoErgs = 0n;
   const tokens: Array<Omit<TokenData, 'name'>> = [];
   reqBody.tokens.forEach((token: TokenInterface) => {
-    if (Transaction.watcherWID && token.tokenId === Transaction.watcherWID) {
-      throw new ApiError(
-        'Cannot withdraw watcher WID token',
-        HttpStatus.BAD_REQUEST
-      );
-    }
     if (token.tokenId === ERGO_NATIVE_ASSET) {
       nanoErgs = BigInt(token.amount);
     } else {
@@ -70,9 +64,9 @@ withdrawRouter.post(
     .isString(),
   body('tokens.*.amount')
     .custom(
-      (v) =>
-        (typeof v === 'string' && /^[1-9]\d*$/.test(v)) ||
-        (Number.isSafeInteger(v) && v > 0)
+      (value) =>
+        (typeof value === 'string' && /^[1-9]\d*$/.test(value)) ||
+        (Number.isSafeInteger(value) && value > 0)
     )
     .withMessage('amount must be a positive integer!'),
   async (req: Request, res: Response) => {

@@ -2,4 +2,4 @@
 '@rosen-bridge/watcher': patch
 ---
 
-Validate `POST /withdraw` request payloads (accepting both positive safe integer JSON numbers used by Watcher UI and positive integer strings for `tokens.*.amount`) and reject requests attempting to withdraw `Transaction.watcherWID` with HTTP 400
+Validate withdrawal amounts as positive safe JSON integers or positive integer strings. Owners can transfer surplus WID tokens while keeping one WID in the watcher wallet.
