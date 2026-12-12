@@ -1,7 +1,6 @@
 import { blake2b } from 'blakejs';
 import { expect } from 'chai';
-import express, { Request, RequestHandler, Response } from 'express';
-import { validationResult } from 'express-validator';
+import express from 'express';
 import sinon from 'sinon';
 import request from 'supertest';
 import permitRouter from '../../src/api/permit';
@@ -15,45 +14,6 @@ const SAMPLE_HEADER_VALUE = 'sample-watcher-fixture-input';
 const SAMPLE_HEADER_DIGEST = uint8ArrayToHex(
   blake2b(SAMPLE_HEADER_VALUE, undefined, 32)
 );
-
-interface RouterRouteLayer {
-  handle: RequestHandler;
-}
-
-interface RouterStackLayer {
-  route?: {
-    path?: string;
-    stack: RouterRouteLayer[];
-  };
-}
-
-/**
- * Mount the exact pre-handler middleware chain (authenticateKey + express-validator)
- * attached to a route on permitRouter in front of a lightweight validationResult
- * responder so invalid payloads can be tested independently of catch-block fixes.
- */
-const buildValidationHarness = (routePath: '' | '/return') => {
-  const stack = (permitRouter as unknown as { stack: RouterStackLayer[] })
-    .stack;
-  const layer = stack.find((item) => item.route?.path === routePath);
-  if (!layer?.route) {
-    throw new Error(`Permit route "${routePath}" not found`);
-  }
-  const middlewares = layer.route.stack
-    .slice(0, -1)
-    .map((entry) => entry.handle);
-  const harness = express();
-  harness.use(express.json());
-  harness.post('/validate', ...middlewares, (req: Request, res: Response) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      res.status(HttpStatus.BAD_REQUEST).json({ errors: errors.array() });
-      return;
-    }
-    res.status(HttpStatus.OK).json({ ok: true });
-  });
-  return harness;
-};
 
 const INVALID_COUNT_PAYLOADS: Array<Record<string, unknown>> = [
   {},
@@ -92,16 +52,16 @@ describe('Permit API positive integer count validation', () => {
    * - supertest
    * - getConfig
    * @scenario
-   * - mount the exact POST /permit pre-handler middleware stack
+   * - exercise POST /permit through the full router
    * - send missing, empty, "0", "000", "-5", "1.5", "abc", padded, numeric, and null counts
    * @expected
    * - every invalid payload fails validation with HTTP 400
    */
   it('should reject non-positive, non-integer, and non-string counts on POST /permit', async () => {
-    const harness = buildValidationHarness('');
     for (const payload of INVALID_COUNT_PAYLOADS) {
-      const res = await request(harness)
-        .post('/validate')
+      const res = await request(permitApp)
+        .post('/permit')
+        .timeout(1500)
         .set('Api-Key', SAMPLE_HEADER_VALUE)
         .send(payload);
       expect(res.status, `payload=${JSON.stringify(payload)}`).to.equal(400);
@@ -117,16 +77,16 @@ describe('Permit API positive integer count validation', () => {
    * - supertest
    * - getConfig
    * @scenario
-   * - mount the exact POST /permit/return pre-handler middleware stack
+   * - exercise POST /permit/return through the full router
    * - send the identical invalid matrix including numeric non-string count values
    * @expected
    * - every invalid payload fails validation with HTTP 400
    */
   it('should reject non-positive, non-integer, and non-string counts on POST /permit/return', async () => {
-    const harness = buildValidationHarness('/return');
     for (const payload of INVALID_COUNT_PAYLOADS) {
-      const res = await request(harness)
-        .post('/validate')
+      const res = await request(permitApp)
+        .post('/permit/return')
+        .timeout(1500)
         .set('Api-Key', SAMPLE_HEADER_VALUE)
         .send(payload);
       expect(res.status, `payload=${JSON.stringify(payload)}`).to.equal(400);

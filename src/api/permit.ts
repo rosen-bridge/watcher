@@ -31,7 +31,7 @@ permitRouter.post(
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
-        throw new ApiValidationError(errors);
+        return sendApiError(res, new ApiValidationError(errors));
       }
       const tokenMap = TokensConfig.getInstance().getTokenMap();
       const RSNCount = tokenMap.unwrapAmount(
@@ -74,7 +74,7 @@ permitRouter.post(
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
-        throw new ApiValidationError(errors);
+        return sendApiError(res, new ApiValidationError(errors));
       }
       const tokenMap = TokensConfig.getInstance().getTokenMap();
       const RWTCount = tokenMap.unwrapAmount(
