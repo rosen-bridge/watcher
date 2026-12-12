@@ -343,9 +343,14 @@ describe('Commitment redeem transaction tests', () => {
      * - it should call the commitment tx twice
      */
     it('should chain commitment redeem transactions', async () => {
+      const commitment2 = Object.assign(new CommitmentEntity(), commitment, {
+        id: 10,
+        identifier:
+          '78335c8c2443b08f9d6875435ac469a118fb124a0a5b328fc233d27c07022ef0',
+      });
       chai.spy.on(watcherUtils, 'allTimeoutCommitments', () => [
         commitment,
-        commitment,
+        commitment2,
       ]);
       chai.spy.on(watcherUtils, 'allCommitedObservations', () => [
         { observation: observation, status: TxStatus.COMMITTED },
@@ -358,6 +363,131 @@ describe('Commitment redeem transaction tests', () => {
       await cr.job();
       expect(cr.redeemCommitmentTx).to.have.been.called.twice;
       expect(boxes.getUserPaymentBox).to.have.called.twice;
+    });
+
+    /**
+     * @target CommitmentRedeem.job should deduplicate separate CommitmentEntity
+     * instances sharing the same identifier across queries
+     * @dependencies
+     * - WatcherUtils
+     * - Boxes
+     * - Transaction
+     * - CommitmentEntity
+     * @scenario
+     * - instantiate three separate CommitmentEntity objects with the same identifier
+     * - mock allTimeoutCommitments, allTriggeredInvalidCommitments, and
+     *   noObservationCommitments to return those distinct instances
+     * - spy on watcherUtils.isCommitmentValid and cr.redeemCommitmentTx
+     * - run job
+     * @expected
+     * - redeemCommitmentTx should be called only once for the shared identifier
+     */
+    it('should deduplicate separate CommitmentEntity instances sharing the same identifier across queries', async () => {
+      const commitmentDupTriggered = Object.assign(
+        new CommitmentEntity(),
+        commitment,
+        { id: 10 }
+      );
+      const commitmentDupNoObs = Object.assign(
+        new CommitmentEntity(),
+        commitment,
+        { id: 11 }
+      );
+      expect(commitmentDupTriggered).to.not.equal(commitment);
+      expect(commitmentDupNoObs).to.not.equal(commitment);
+
+      const checkedIdentifiers: string[] = [];
+      const origIsCommitmentValid = watcherUtils.isCommitmentValid;
+      chai.spy.on(
+        watcherUtils,
+        'isCommitmentValid',
+        async (item: CommitmentEntity) => {
+          checkedIdentifiers.push(item.identifier);
+          return origIsCommitmentValid(item);
+        }
+      );
+      chai.spy.on(watcherUtils, 'allTimeoutCommitments', () => [commitment]);
+      chai.spy.on(watcherUtils, 'allTriggeredInvalidCommitments', () => [
+        commitmentDupTriggered,
+      ]);
+      chai.spy.on(watcherUtils, 'noObservationCommitments', () => [
+        commitmentDupNoObs,
+      ]);
+      chai.spy.on(watcherUtils, 'allCommitedObservations', () => [
+        { observation: observation, status: TxStatus.COMMITTED },
+      ]);
+      chai.spy.on(boxes, 'getWIDBox', () => [WIDBox]);
+      chai.spy.on(boxes, 'getUserPaymentBox', () => [feeBox1]);
+      sinon.stub(Transaction, 'watcherWID').value(WID);
+      chai.spy.on(cr, 'redeemCommitmentTx');
+      await cr.job();
+      expect(cr.redeemCommitmentTx).to.have.been.called.once;
+      expect(checkedIdentifiers).to.eql([commitment.identifier]);
+    });
+
+    /**
+     * @target CommitmentRedeem.job should keep distinct commitments returned
+     * across different queries
+     * @dependencies
+     * - WatcherUtils
+     * - Boxes
+     * - Transaction
+     * - CommitmentEntity
+     * @scenario
+     * - create a second commitment with a distinct identifier and separate duplicate
+     *   CommitmentEntity instances for both identifiers
+     * - mock allTimeoutCommitments, allTriggeredInvalidCommitments, and
+     *   noObservationCommitments with overlapping and distinct instances
+     * - spy on watcherUtils.isCommitmentValid and cr.redeemCommitmentTx
+     * - run job
+     * @expected
+     * - redeemCommitmentTx should be called twice, once for each unique identifier
+     */
+    it('should keep distinct commitments returned across different queries', async () => {
+      const commitment2 = Object.assign(new CommitmentEntity(), commitment, {
+        id: 11,
+        identifier:
+          '88335c8c2443b08f9d6875435ac469a118fb124a0a5b328fc233d27c07022ef1',
+      });
+      const commitmentDup = Object.assign(new CommitmentEntity(), commitment, {
+        id: 12,
+      });
+      const commitment2Dup = Object.assign(
+        new CommitmentEntity(),
+        commitment2,
+        { id: 13 }
+      );
+      const checkedIdentifiers: string[] = [];
+      const origIsCommitmentValid = watcherUtils.isCommitmentValid;
+      chai.spy.on(
+        watcherUtils,
+        'isCommitmentValid',
+        async (item: CommitmentEntity) => {
+          checkedIdentifiers.push(item.identifier);
+          return origIsCommitmentValid(item);
+        }
+      );
+      chai.spy.on(watcherUtils, 'allTimeoutCommitments', () => [commitment]);
+      chai.spy.on(watcherUtils, 'allTriggeredInvalidCommitments', () => [
+        commitmentDup,
+        commitment2,
+      ]);
+      chai.spy.on(watcherUtils, 'noObservationCommitments', () => [
+        commitment2Dup,
+      ]);
+      chai.spy.on(watcherUtils, 'allCommitedObservations', () => [
+        { observation: observation, status: TxStatus.COMMITTED },
+      ]);
+      chai.spy.on(boxes, 'getWIDBox', () => [WIDBox]);
+      chai.spy.on(boxes, 'getUserPaymentBox', () => [feeBox1]);
+      sinon.stub(Transaction, 'watcherWID').value(WID);
+      chai.spy.on(cr, 'redeemCommitmentTx');
+      await cr.job();
+      expect(cr.redeemCommitmentTx).to.have.been.called.twice;
+      expect(checkedIdentifiers).to.eql([
+        commitment.identifier,
+        commitment2.identifier,
+      ]);
     });
   });
 });

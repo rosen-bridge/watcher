@@ -1,3 +1,4 @@
+import { uniqBy } from 'lodash-es';
 import * as wasm from 'ergo-lib-wasm-nodejs';
 import { Boxes } from '../ergo/boxes';
 import { ErgoUtils, decodeSerializedBox } from '../ergo/utils';
@@ -125,13 +126,16 @@ export class CommitmentRedeem {
       logger.warn('Watcher WID is not set. Cannot run commitment redeem job.');
       return;
     }
-    const commitments = [
-      ...(await this.watcherUtils.allTimeoutCommitments(
-        this.redeemConfirmation
-      )),
-      ...(await this.watcherUtils.allTriggeredInvalidCommitments()),
-      ...(await this.watcherUtils.noObservationCommitments()),
-    ];
+    const commitments = uniqBy(
+      [
+        ...(await this.watcherUtils.allTimeoutCommitments(
+          this.redeemConfirmation
+        )),
+        ...(await this.watcherUtils.allTriggeredInvalidCommitments()),
+        ...(await this.watcherUtils.noObservationCommitments()),
+      ],
+      'identifier'
+    );
     const WID = Transaction.watcherWID;
     logger.info(`Starting commitment redeem job`);
     for (const commitment of commitments) {
