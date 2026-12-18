@@ -86,6 +86,8 @@
     "@rosen-bridge/callback-logger": "^2.0.0",
     "@rosen-bridge/cardano-observation-extractor": "^4.0.0",
     "@rosen-bridge/cardano-scanner": "^3.0.2",
+    "@rosen-bridge/decred-observation-extractor": "^0.1.0",
+    "@rosen-bridge/decred-scanner": "^0.1.0",
     "@rosen-bridge/discord-notification": "^1.0.0",
     "@rosen-bridge/ergo-observation-extractor": "^2.0.8",
     "@rosen-bridge/ergo-scanner": "^2.0.2",

@@ -40,4 +40,9 @@ handshake:
   rpc:
     username: 'HANDSHAKE_RPC_USERNAME'
     password: 'HANDSHAKE_RPC_PASSWORD'
+decred:
+  rpc:
+    username: 'DECRED_RPC_USERNAME'
+    password: 'DECRED_RPC_PASSWORD'
+    cert: 'DECRED_RPC_CERT'
 overrideLokiBasicAuth: 'OVERRIDE_LOKI_BASIC_AUTH'

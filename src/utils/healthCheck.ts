@@ -31,6 +31,8 @@ import {
   BITCOIN_RUNES_CHAIN_NAME,
   CARDANO_BLOCK_TIME,
   CARDANO_CHAIN_NAME,
+  DECRED_BLOCK_TIME,
+  DECRED_CHAIN_NAME,
   DOGE_BLOCK_TIME,
   DOGE_CHAIN_NAME,
   ERGO_BLOCK_TIME,
@@ -261,6 +263,11 @@ class HealthCheckSingleton {
           chainName = HANDSHAKE_CHAIN_NAME;
           chainBlockTime = HANDSHAKE_BLOCK_TIME;
           updateInterval = currentConfig.handshake.interval;
+          break;
+        case DECRED_CHAIN_NAME:
+          chainName = DECRED_CHAIN_NAME;
+          chainBlockTime = DECRED_BLOCK_TIME;
+          updateInterval = currentConfig.decred.interval;
           break;
       }
 

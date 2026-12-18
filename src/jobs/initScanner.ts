@@ -17,6 +17,7 @@ const {
   binance: binanceConfig,
   handshake: handshakeConfig,
   firo: firoConfig,
+  decred: decredConfig,
 } = allConfig;
 
 const logger = DefaultLogger.getInstance().child(import.meta.url);
@@ -91,6 +92,12 @@ export const scannerInit = () => {
     case Constants.HANDSHAKE_CHAIN_NAME:
       scanningJob(
         handshakeConfig.interval,
+        scanner.getObservationScanner() as GeneralScanner<unknown>
+      ).then(() => null);
+      break;
+    case Constants.DECRED_CHAIN_NAME:
+      scanningJob(
+        decredConfig.interval,
         scanner.getObservationScanner() as GeneralScanner<unknown>
       ).then(() => null);
       break;

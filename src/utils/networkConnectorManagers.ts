@@ -19,6 +19,12 @@ import {
   KoiosTransaction,
 } from '@rosen-bridge/cardano-scanner';
 import {
+  DecredDcrdataNetwork,
+  DecredDcrdataTransaction,
+  DecredRpcNetwork,
+  DecredRpcTransaction,
+} from '@rosen-bridge/decred-scanner';
+import {
   ErgoExplorerNetwork,
   ErgoNodeNetwork,
 } from '@rosen-bridge/ergo-scanner';
@@ -49,6 +55,7 @@ const cardanoBlockfrostLogger = logger.child('cardanoBlockfrostConnector');
 const evmLogger = logger.child('evmConnector');
 const firoLogger = logger.child('firoConnector');
 const handshakeLogger = logger.child('handshakeConnector');
+const decredLogger = logger.child('decredConnector');
 
 /**
  * Creates and configures a NetworkConnectorManager instance for Ergo node
@@ -369,6 +376,71 @@ export const createHandshakeRpcNetworkConnectorManager = () => {
   } else {
     throw new Error(
       'Rpc configuration must be provided for Handshake Rpc network'
+    );
+  }
+
+  return networkConnectorManager;
+};
+
+/**
+ * Creates and configures a NetworkConnectorManager instance for Decred RPC scanner
+ */
+export const createDecredRpcNetworkConnectorManager = () => {
+  const networkConnectorManager =
+    new NetworkConnectorManager<DecredRpcTransaction>(
+      new FailoverStrategy(),
+      decredLogger
+    );
+
+  if (config.decred.rpc && config.decred.rpc.length > 0) {
+    config.decred.rpc.forEach((rpcConfig) => {
+      networkConnectorManager.addConnector(
+        new DecredRpcNetwork(
+          rpcConfig.url,
+          rpcConfig.timeout * 1000,
+          rpcConfig.username && rpcConfig.password
+            ? {
+                username: rpcConfig.username,
+                password: rpcConfig.password,
+              }
+            : undefined,
+          rpcConfig.caCert,
+          logger.child('decredRpcNetwork')
+        )
+      );
+    });
+  } else {
+    throw new Error(
+      'Rpc configuration must be provided for Decred Rpc network'
+    );
+  }
+
+  return networkConnectorManager;
+};
+
+/**
+ * Creates and configures a NetworkConnectorManager instance for Decred dcrdata scanner
+ */
+export const createDecredDcrdataNetworkConnectorManager = () => {
+  const networkConnectorManager =
+    new NetworkConnectorManager<DecredDcrdataTransaction>(
+      new FailoverStrategy(),
+      decredLogger
+    );
+
+  if (config.decred.dcrdata && config.decred.dcrdata.length > 0) {
+    config.decred.dcrdata.forEach((dcrdataConfig) => {
+      networkConnectorManager.addConnector(
+        new DecredDcrdataNetwork(
+          dcrdataConfig.url,
+          dcrdataConfig.timeout * 1000,
+          logger.child('decredDcrdataNetwork')
+        )
+      );
+    });
+  } else {
+    throw new Error(
+      'Dcrdata configuration must be provided for Decred dcrdata network'
     );
   }
 

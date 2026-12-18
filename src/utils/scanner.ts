@@ -30,6 +30,14 @@ import {
   CardanoKoiosScanner,
   CardanoOgmiosScanner,
 } from '@rosen-bridge/cardano-scanner';
+import {
+  DecredDcrdataObservationExtractor,
+  DecredRpcObservationExtractor,
+} from '@rosen-bridge/decred-observation-extractor';
+import {
+  DecredDcrdataScanner,
+  DecredRpcScanner,
+} from '@rosen-bridge/decred-scanner';
 import { ErgoObservationExtractor } from '@rosen-bridge/ergo-observation-extractor';
 import { ErgoScanner } from '@rosen-bridge/ergo-scanner';
 import { HandshakeRpcObservationExtractor } from '@rosen-bridge/handshake-observation-extractor';
@@ -59,6 +67,7 @@ import {
   BitcoinRunesConfig,
   CardanoConfig,
   Config,
+  DecredConfig,
   DogeConfig,
   EthereumConfig,
   FiroConfig,
@@ -73,6 +82,8 @@ import {
   createBitcoinRpcNetworkConnectorManager,
   createCardanoBlockfrostNetworkConnectorManager,
   createCardanoKoiosNetworkConnectorManager,
+  createDecredDcrdataNetworkConnectorManager,
+  createDecredRpcNetworkConnectorManager,
   createDogeEsploraNetworkConnectorManager,
   createDogeRpcNetworkConnectorManager,
   createErgoExplorerNetworkConnectorManager,
@@ -118,7 +129,9 @@ class CreateScanner {
     | EvmRpcScanner
     | FiroRpcScanner
     | FiroElectrumXScanner
-    | HandshakeRpcScanner;
+    | HandshakeRpcScanner
+    | DecredRpcScanner
+    | DecredDcrdataScanner;
 
   private constructor() {
     // do nothing
@@ -142,6 +155,7 @@ class CreateScanner {
         binance: binanceConfig,
         handshake: handshakeConfig,
         firo: firoConfig,
+        decred: decredConfig,
       } = allConfig;
 
       await CreateScanner.instance.createErgoScanner(config, rosenConfig);
@@ -211,6 +225,14 @@ class CreateScanner {
             { active: config.blockCleanup.nonErgo }
           );
           break;
+        case Constants.DECRED_CHAIN_NAME:
+          await CreateScanner.instance.createDecredScanner(
+            decredConfig,
+            rosenConfig,
+            config.observationStoreRawData,
+            { active: config.blockCleanup.nonErgo }
+          );
+          break;
       }
       if (!CreateScanner.instance.observationScanner)
         throw Error(
@@ -255,7 +277,9 @@ class CreateScanner {
     | EvmRpcScanner
     | FiroRpcScanner
     | FiroElectrumXScanner
-    | HandshakeRpcScanner => {
+    | HandshakeRpcScanner
+    | DecredRpcScanner
+    | DecredDcrdataScanner => {
     if (!CreateScanner.instance) {
       throw new Error('Scanner is not initialized');
     }
@@ -716,6 +740,51 @@ class CreateScanner {
         });
 
         const observationExtractor = new HandshakeRpcObservationExtractor(
+          rosenConfig.lockAddress,
+          dataSource,
+          TokensConfig.getInstance().getTokenMap(),
+          loggers.observationExtractorLogger,
+          observationStoreRawData
+        );
+        this.observationScanner.registerExtractor(observationExtractor);
+      }
+    }
+  };
+
+  private createDecredScanner = async (
+    decredConfig: DecredConfig,
+    rosenConfig: RosenConfig,
+    observationStoreRawData: boolean,
+    blockCleanupConfig: BlockCleanupConfig
+  ) => {
+    if (!this.observationScanner) {
+      if (decredConfig.rpc) {
+        this.observationScanner = new DecredRpcScanner({
+          dataSource,
+          initialHeight: decredConfig.initialHeight,
+          network: createDecredRpcNetworkConnectorManager(),
+          logger: loggers.observationScannerLogger,
+          blockCleanupConfig: blockCleanupConfig,
+        });
+
+        const observationExtractor = new DecredRpcObservationExtractor(
+          rosenConfig.lockAddress,
+          dataSource,
+          TokensConfig.getInstance().getTokenMap(),
+          loggers.observationExtractorLogger,
+          observationStoreRawData
+        );
+        this.observationScanner.registerExtractor(observationExtractor);
+      } else if (decredConfig.dcrdata) {
+        this.observationScanner = new DecredDcrdataScanner({
+          dataSource,
+          initialHeight: decredConfig.initialHeight,
+          network: createDecredDcrdataNetworkConnectorManager(),
+          logger: loggers.observationScannerLogger,
+          blockCleanupConfig: blockCleanupConfig,
+        });
+
+        const observationExtractor = new DecredDcrdataObservationExtractor(
           rosenConfig.lockAddress,
           dataSource,
           TokensConfig.getInstance().getTokenMap(),
