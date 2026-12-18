@@ -103,6 +103,20 @@ handshake:
     timeout: 10 # rpc request timeout (in seconds)
     # username: '' # rpc username for authentication required instances
     # password: '' # rpc password for authentication required instances
+decred:
+  type: '' # options: dcrdata, rpc
+  initial:
+    height: -1 # initial height of scanning
+  interval: 180 # scanning interval (in seconds)
+  dcrdata:
+    url: 'https://data.dcr.pw' # dcrdata native REST url (or array of { url, timeout } objects)
+    timeout: 10 # dcrdata request timeout (in seconds)
+  rpc:
+    url: '' # dcrd JSON-RPC url (or array of { url, timeout, username, password, cert } objects)
+    timeout: 10 # rpc request timeout (in seconds)
+    # username: '' # rpc username for authentication required instances
+    # password: '' # rpc password for authentication required instances
+    # cert: '' # PEM contents or path to dcrd self-signed TLS rpc.cert
 ergo:
   network: 'Mainnet' # ergo network type. testnet or mainnet
   type: 'node' # ergo scanner type. options: node, explorer

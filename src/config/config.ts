@@ -3,6 +3,7 @@ import { TransportOptions } from '@rosen-bridge/winston-logger';
 import { RateLimitedAxiosConfig } from '@rosen-clients/rate-limited-axios';
 import { generateMnemonic } from 'bip39';
 import config from 'config';
+import fs from 'fs';
 import * as wasm from 'ergo-lib-wasm-nodejs';
 import { cloneDeep } from 'lodash-es';
 import { SecretError } from '../errors/errors';
@@ -22,6 +23,7 @@ const supportedNetworks: Array<NetworkType> = [
   Constants.BINANCE_CHAIN_NAME,
   Constants.HANDSHAKE_CHAIN_NAME,
   Constants.FIRO_CHAIN_NAME,
+  Constants.DECRED_CHAIN_NAME,
 ];
 
 interface ConfigType {
@@ -34,6 +36,7 @@ interface ConfigType {
   firo: FiroConfig;
   doge: DogeConfig;
   handshake: HandshakeConfig;
+  decred: DecredConfig;
   general: Config;
   rosen: RosenConfig;
   database: DatabaseConfig;
@@ -252,6 +255,7 @@ class Config {
       [Constants.DOGE_CHAIN_NAME]: Constants.DOGE_BLOCK_TIME,
       [Constants.FIRO_CHAIN_NAME]: Constants.FIRO_BLOCK_TIME,
       [Constants.HANDSHAKE_CHAIN_NAME]: Constants.HANDSHAKE_BLOCK_TIME,
+      [Constants.DECRED_CHAIN_NAME]: Constants.DECRED_BLOCK_TIME,
     }[this.networkWatcher];
     this.observationValidThreshold = Math.floor(
       getRequiredNumber('observation.validThreshold') / blockTime
@@ -715,6 +719,136 @@ class HandshakeConfig {
   }
 }
 
+interface DecredRpcConnectionConfig {
+  url: string;
+  timeout: number;
+  username?: string;
+  password?: string;
+  caCert?: string;
+}
+
+interface DecredDcrdataConnectionConfig {
+  url: string;
+  timeout: number;
+}
+
+interface RawDecredRpcConnectionConfig {
+  url: string;
+  timeout: number;
+  username?: string;
+  password?: string;
+  cert?: string;
+}
+
+class DecredConfig {
+  type: string;
+  initialHeight: number;
+  interval: number;
+  rpc?: DecredRpcConnectionConfig[];
+  dcrdata?: DecredDcrdataConnectionConfig[];
+
+  constructor(network: string) {
+    this.type = config.get<string>('decred.type');
+    if (network === Constants.DECRED_CHAIN_NAME) {
+      this.initialHeight = getRequiredNumber('decred.initial.height');
+      this.interval = getRequiredNumber('decred.interval');
+      if (this.type === Constants.RPC_TYPE) {
+        const rawRpcConfig = config.get<
+          RawDecredRpcConnectionConfig | RawDecredRpcConnectionConfig[]
+        >('decred.rpc');
+        const rpcConfigs = Array.isArray(rawRpcConfig)
+          ? rawRpcConfig
+          : [rawRpcConfig];
+        if (rpcConfigs.length === 0) {
+          throw new Error(
+            'Improperly configured. decred.rpc must be a non-empty object or array'
+          );
+        }
+        this.rpc = rpcConfigs.map((rpcConfig) => {
+          if (
+            !rpcConfig ||
+            typeof rpcConfig !== 'object' ||
+            typeof rpcConfig.url !== 'string' ||
+            rpcConfig.url.trim().length === 0
+          ) {
+            throw new Error(
+              'Improperly configured. decred.rpc.url must be a non-empty string'
+            );
+          }
+          if (
+            typeof rpcConfig.timeout !== 'number' ||
+            !Number.isFinite(rpcConfig.timeout) ||
+            rpcConfig.timeout <= 0
+          ) {
+            throw new Error(
+              'Improperly configured. decred.rpc.timeout must be a positive number'
+            );
+          }
+          let caCert: string | undefined;
+          if (rpcConfig.cert !== undefined && rpcConfig.cert !== '') {
+            if (typeof rpcConfig.cert !== 'string') {
+              throw new Error(
+                'Improperly configured. decred.rpc.cert must be a string'
+              );
+            }
+            caCert = rpcConfig.cert.includes('-----BEGIN')
+              ? rpcConfig.cert
+              : fs.readFileSync(rpcConfig.cert, 'utf8');
+          }
+          return {
+            url: rpcConfig.url,
+            timeout: rpcConfig.timeout,
+            username: rpcConfig.username || undefined,
+            password: rpcConfig.password || undefined,
+            caCert,
+          };
+        });
+      } else if (this.type === Constants.DCRDATA_TYPE) {
+        const rawDcrdataConfig = config.get<
+          DecredDcrdataConnectionConfig | DecredDcrdataConnectionConfig[]
+        >('decred.dcrdata');
+        const dcrdataConfigs = Array.isArray(rawDcrdataConfig)
+          ? rawDcrdataConfig
+          : [rawDcrdataConfig];
+        if (dcrdataConfigs.length === 0) {
+          throw new Error(
+            'Improperly configured. decred.dcrdata must be a non-empty object or array'
+          );
+        }
+        this.dcrdata = dcrdataConfigs.map((dcrdataConfig) => {
+          if (
+            !dcrdataConfig ||
+            typeof dcrdataConfig !== 'object' ||
+            typeof dcrdataConfig.url !== 'string' ||
+            dcrdataConfig.url.trim().length === 0
+          ) {
+            throw new Error(
+              'Improperly configured. decred.dcrdata.url must be a non-empty string'
+            );
+          }
+          if (
+            typeof dcrdataConfig.timeout !== 'number' ||
+            !Number.isFinite(dcrdataConfig.timeout) ||
+            dcrdataConfig.timeout <= 0
+          ) {
+            throw new Error(
+              'Improperly configured. decred.dcrdata.timeout must be a positive number'
+            );
+          }
+          return {
+            url: dcrdataConfig.url,
+            timeout: dcrdataConfig.timeout,
+          };
+        });
+      } else {
+        throw new Error(
+          `Improperly configured. decred configuration type is invalid available choices are '${Constants.RPC_TYPE}', '${Constants.DCRDATA_TYPE}'`
+        );
+      }
+    }
+  }
+}
+
 class DatabaseConfig {
   type: string;
   path = '';
@@ -827,6 +961,7 @@ const getConfig = (): ConfigType => {
     const binance = new BinanceConfig(general.networkWatcher);
     const handshake = new HandshakeConfig(general.networkWatcher);
     const firo = new FiroConfig(general.networkWatcher);
+    const decred = new DecredConfig(general.networkWatcher);
     const rosen = new RosenConfig(
       general.networkWatcher,
       general.rosenConfigPath
@@ -843,6 +978,7 @@ const getConfig = (): ConfigType => {
       binance,
       handshake,
       firo,
+      decred,
       logger,
       general,
       rosen,
@@ -860,6 +996,7 @@ export {
   BitcoinRunesConfig,
   CardanoConfig,
   Config,
+  DecredConfig,
   DogeConfig,
   EthereumConfig,
   FiroConfig,
