@@ -56,6 +56,7 @@ class HealthCheckSingleton {
   private static instance: HealthCheckSingleton | undefined;
   private healthCheck: HealthCheck;
   private permitHealthCheckParam: AbstractPermitHealthCheckParam;
+  private permitHealthCheckWid: string | undefined;
   private ergoScannerSyncCheckParam: ScannerSyncHealthCheckParam;
 
   static getInstance = () => {
@@ -303,7 +304,9 @@ class HealthCheckSingleton {
         );
       }
       if (this.permitHealthCheckParam) {
+        this.healthCheck.unregister(this.permitHealthCheckParam.getId());
         this.healthCheck.register(this.permitHealthCheckParam);
+        this.permitHealthCheckWid = Transaction.watcherWID;
       }
     } else {
       logger.warn(
@@ -318,11 +321,15 @@ class HealthCheckSingleton {
   updateParams = () => this.healthCheck.update();
 
   /**
-   * Try to register permit check parameter
+   * Try to register permit check parameter, again if the watcher WID has changed
    * Then check if permit health check exists
    */
   checkIfPermitCheckExists = (commitmentRwt: bigint) => {
-    if (!this.permitHealthCheckParam)
+    if (
+      !this.permitHealthCheckParam ||
+      (Transaction.watcherWID &&
+        Transaction.watcherWID !== this.permitHealthCheckWid)
+    )
       this.registerPermitHealthCheck(commitmentRwt);
     return this.permitHealthCheckParam ? true : false;
   };
